@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { AuthProvider } from "./contexts/AuthContext";
+import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import Dashboard from "./pages/Dashboard";
@@ -13,35 +13,45 @@ import MyProfile from "./components/customer/MyProfile";
 
 import "./App.css";
 
+// Component to handle root path redirection based on role
+const RootRedirect = () => {
+  const { isAuthenticated, userRole, loading } = useAuth();
+  
+  if (loading) {
+    return <div className="flex items-center justify-center min-h-screen">
+      <div className="text-xl">Loading...</div>
+    </div>;
+  }
+  
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+  
+  // Redirect to role-specific dashboard
+  switch (userRole) {
+    case 'ADMIN':
+      return <Navigate to="/admin/dashboard" replace />;
+    case 'STAFF':
+      return <Navigate to="/staff/dashboard" replace />;
+    case 'CUSTOMER':
+      return <Navigate to="/customer/dashboard" replace />;
+    default:
+      return <Navigate to="/login" replace />;
+  }
+};
+
 function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Navigate to="/login" />} />
+          {/* Public Routes */}
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
           
-          {/* Main Dashboard - redirects based on role */}
-          <Route
-            path="/dashboard"
-            element={
-              <ProtectedRoute>
-                <Dashboard />
-              </ProtectedRoute>
-            }
-          />
-
-          {/* Admin Routes */}
-          <Route
-            path="/admin/*"
-            element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <AdminPage />
-              </ProtectedRoute>
-            }
-          />
-
+          {/* Root path - redirects based on auth status and role */}
+          <Route path="/" element={<RootRedirect />} />
+          
           {/* Customer Routes */}
           <Route
             path="/customer/dashboard"
@@ -79,6 +89,25 @@ function App() {
             }
           />
 
+          <Route
+            path="/customer/booking/:id"
+            element={
+              <ProtectedRoute allowedRoles={['CUSTOMER']}>
+                <MyBookings />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Admin Routes */}
+          <Route
+            path="/admin/*"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminPage />
+              </ProtectedRoute>
+            }
+          />
+
           {/* Staff Routes */}
           <Route
             path="/staff/*"
@@ -88,6 +117,9 @@ function App() {
               </ProtectedRoute>
             }
           />
+
+          {/* Catch all - redirect to root */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

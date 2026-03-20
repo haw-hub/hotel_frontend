@@ -1,4 +1,6 @@
 import api from './axios.config';
+import type{ Room } from '../types/booking.types';
+import type{ User } from '../types/auth.types';
 import type {
   DashboardResponse,
   SystemStats,
@@ -13,13 +15,9 @@ import type {
   PageResponse,
   TodayBookingsResponse
 } from '../types/admin.types';
-import type{ Booking } from '../types/booking.types';
-import type{ User } from '../types/auth.types';
-import type{ Room } from '../types/booking.types';
 
 class AdminService {
   // ==================== DASHBOARD ====================
-  
   async getDashboard(): Promise<DashboardResponse> {
     const response = await api.get('/admin/dashboard');
     return response.data;
@@ -31,13 +29,12 @@ class AdminService {
   }
 
   // ==================== USER MANAGEMENT ====================
-
-  async getAllUsers(filters: any = {}): Promise<PageResponse<User>> {
+  async getAllUsers(filters?: { userType?: string; active?: boolean; page?: number; size?: number }): Promise<PageResponse<User>> {
     const params = new URLSearchParams();
-    if (filters.userType) params.append('userType', filters.userType);
-    if (filters.active !== undefined) params.append('active', filters.active.toString());
-    if (filters.page !== undefined) params.append('page', filters.page.toString());
-    if (filters.size !== undefined) params.append('size', filters.size.toString());
+    if (filters?.userType) params.append('userType', filters.userType);
+    if (filters?.active !== undefined) params.append('active', String(filters.active));
+    if (filters?.page !== undefined) params.append('page', String(filters.page));
+    if (filters?.size !== undefined) params.append('size', String(filters.size));
 
     const response = await api.get(`/admin/users?${params.toString()}`);
     return response.data;
@@ -48,7 +45,7 @@ class AdminService {
     return response.data;
   }
 
-  async updateUser(id: number, userData: any): Promise<User> {
+  async updateUser(id: number, userData: { firstName: string; lastName: string; phone: string; address: string; userType?: string }): Promise<User> {
     const response = await api.put(`/admin/users/${id}`, userData);
     return response.data;
   }
@@ -67,19 +64,18 @@ class AdminService {
     return response.data;
   }
 
-  async createStaff(staffData: any): Promise<User> {
+  async createStaff(staffData: { username: string; email: string; password: string; firstName: string; lastName: string; phone: string; address: string }): Promise<User> {
     const response = await api.post('/admin/users/create-staff', staffData);
     return response.data;
   }
 
   // ==================== ROOM MANAGEMENT ====================
-
-  async getAllRooms(filters: any = {}): Promise<PageResponse<Room>> {
+  async getAllRooms(filters?: { roomType?: string; status?: string; page?: number; size?: number }): Promise<PageResponse<Room>> {
     const params = new URLSearchParams();
-    if (filters.roomType) params.append('roomType', filters.roomType);
-    if (filters.status) params.append('status', filters.status);
-    if (filters.page !== undefined) params.append('page', filters.page.toString());
-    if (filters.size !== undefined) params.append('size', filters.size.toString());
+    if (filters?.roomType) params.append('roomType', filters.roomType);
+    if (filters?.status) params.append('status', filters.status);
+    if (filters?.page !== undefined) params.append('page', String(filters.page));
+    if (filters?.size !== undefined) params.append('size', String(filters.size));
 
     const response = await api.get(`/admin/rooms?${params.toString()}`);
     return response.data;
@@ -90,12 +86,12 @@ class AdminService {
     return response.data;
   }
 
-  async createRoom(roomData: any): Promise<Room> {
+  async createRoom(roomData: Omit<Room, 'id'>): Promise<Room> {
     const response = await api.post('/admin/rooms', roomData);
     return response.data;
   }
 
-  async updateRoom(id: number, roomData: any): Promise<Room> {
+  async updateRoom(id: number, roomData: Partial<Room>): Promise<Room> {
     const response = await api.put(`/admin/rooms/${id}`, roomData);
     return response.data;
   }
@@ -115,35 +111,34 @@ class AdminService {
   }
 
   // ==================== BOOKING MANAGEMENT ====================
-
-  async getAllBookings(filters: any = {}): Promise<PageResponse<Booking>> {
+  async getAllBookings(filters?: { status?: string; fromDate?: string; toDate?: string; page?: number; size?: number }): Promise<PageResponse<any>> {
     const params = new URLSearchParams();
-    if (filters.status) params.append('status', filters.status);
-    if (filters.fromDate) params.append('fromDate', filters.fromDate);
-    if (filters.toDate) params.append('toDate', filters.toDate);
-    if (filters.page !== undefined) params.append('page', filters.page.toString());
-    if (filters.size !== undefined) params.append('size', filters.size.toString());
+    if (filters?.status) params.append('status', filters.status);
+    if (filters?.fromDate) params.append('fromDate', filters.fromDate);
+    if (filters?.toDate) params.append('toDate', filters.toDate);
+    if (filters?.page !== undefined) params.append('page', String(filters.page));
+    if (filters?.size !== undefined) params.append('size', String(filters.size));
 
     const response = await api.get(`/admin/bookings?${params.toString()}`);
     return response.data;
   }
 
-  async getBookingById(id: number): Promise<Booking> {
+  async getBookingById(id: number): Promise<any> {
     const response = await api.get(`/admin/bookings/${id}`);
     return response.data;
   }
 
-  async updateBookingStatus(id: number, status: string): Promise<Booking> {
+  async updateBookingStatus(id: number, status: string): Promise<any> {
     const response = await api.put(`/admin/bookings/${id}/status?status=${status}`);
     return response.data;
   }
 
-  async processCheckIn(id: number): Promise<Booking> {
+  async processCheckIn(id: number): Promise<any> {
     const response = await api.post(`/admin/bookings/${id}/check-in`);
     return response.data;
   }
 
-  async processCheckOut(id: number): Promise<Booking> {
+  async processCheckOut(id: number): Promise<any> {
     const response = await api.post(`/admin/bookings/${id}/check-out`);
     return response.data;
   }
@@ -153,13 +148,12 @@ class AdminService {
     return response.data;
   }
 
-  async getUpcomingBookings(days: number = 7): Promise<Booking[]> {
+  async getUpcomingBookings(days: number = 7): Promise<any[]> {
     const response = await api.get(`/admin/bookings/upcoming?days=${days}`);
     return response.data;
   }
 
   // ==================== REPORTS ====================
-
   async getRevenueReport(startDate: string, endDate: string): Promise<RevenueReport> {
     const response = await api.get(`/admin/reports/revenue?startDate=${startDate}&endDate=${endDate}`);
     return response.data;
@@ -191,7 +185,6 @@ class AdminService {
   }
 
   // ==================== SETTINGS ====================
-
   async getSettings(): Promise<SystemSettings> {
     const response = await api.get('/admin/settings');
     return response.data;
@@ -203,7 +196,6 @@ class AdminService {
   }
 
   // ==================== AUDIT LOGS ====================
-
   async getAuditLogs(fromDate?: string, toDate?: string, page = 0, size = 50): Promise<PageResponse<AuditLog>> {
     let url = `/admin/audit-logs?page=${page}&size=${size}`;
     if (fromDate) url += `&fromDate=${fromDate}`;

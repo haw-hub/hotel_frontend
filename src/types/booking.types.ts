@@ -1,4 +1,7 @@
 export interface Booking {
+  cancelledAt: any;
+  cancellationReason: any;
+  user: any;
   id: number;
   bookingNumber: string;
   checkIn: string;

@@ -7,6 +7,7 @@ interface AuthContextType {
   loading: boolean;
   login: (credentials: any) => Promise<void>;
   logout: () => void;
+  updateUser: (updatedUser: Partial<AuthResponse> | AuthResponse) => void;
   isAuthenticated: boolean;
   userRole: UserType | null;
 }
@@ -33,11 +34,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
+  const updateUser = (updatedUser: Partial<AuthResponse> | AuthResponse) => {
+    setUser(prevUser => {
+      if (!prevUser) return null;
+      // Merge the existing user with the updates
+      const newUser = { ...prevUser, ...updatedUser };
+      
+      // Persist to localStorage
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('user', JSON.stringify(newUser));
+      }
+      
+      return newUser;
+    });
+  };
+
   const value = {
     user,
     loading,
     login,
     logout,
+    updateUser,
     isAuthenticated: !!user,
     userRole: user?.userType || null
   };

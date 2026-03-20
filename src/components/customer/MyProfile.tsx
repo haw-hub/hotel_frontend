@@ -6,17 +6,17 @@ import type { ProfileUpdateRequest, PasswordChangeRequest, PaymentMethod } from 
 import { cn } from '../../utils/cn';
 
 const MyProfile = () => {
-  const { user, logout } = useAuth();
+  const { user, logout, updateUser } = useAuth();
   const [activeTab, setActiveTab] = useState<'profile' | 'password' | 'payments'>('profile');
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState({ type: '', text: '' });
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
 
   const [profile, setProfile] = useState<ProfileUpdateRequest>({
     firstName: user?.firstName || '',
     lastName: user?.lastName || '',
     phone: user?.phone || '',
     address: user?.address || '',
-    email: user?.email || ''
   });
 
   const [passwordData, setPasswordData] = useState<PasswordChangeRequest>({
@@ -40,24 +40,41 @@ const MyProfile = () => {
     }
   }, [activeTab]);
 
+  useEffect(() => {
+    if (user) {
+      setProfile({
+        firstName: user.firstName || '',
+        lastName: user.lastName || '',
+        phone: user.phone || '',
+        address: user.address || '',
+      });
+    }
+  }, [user]);
+
   const loadPaymentMethods = async () => {
     try {
       const methods = await paymentService.getPaymentMethods();
       setPaymentMethods(methods);
     } catch (err: any) {
-      showMessage('error', 'Failed to load payment methods');
+      setError('Failed to load payment methods');
+      console.error('Load payment methods error:', err);
     }
   };
 
   const handleProfileUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
+    setSuccess('');
     
     try {
-      await profileService.updateProfile(profile);
-      showMessage('success', 'Profile updated successfully!');
+      const updatedUserData = await profileService.updateProfile(profile);
+      updateUser(updatedUserData);
+      setSuccess('Profile updated successfully!');
+      setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      showMessage('error', err.response?.data?.message || 'Failed to update profile');
+      setError(err.response?.data?.message || 'Failed to update profile');
+      console.error('Profile update error:', err);
     } finally {
       setLoading(false);
     }
@@ -67,18 +84,27 @@ const MyProfile = () => {
     e.preventDefault();
     
     if (passwordData.newPassword !== passwordData.confirmPassword) {
-      showMessage('error', 'New passwords do not match');
+      setError('New passwords do not match');
+      return;
+    }
+
+    if (passwordData.newPassword.length < 6) {
+      setError('Password must be at least 6 characters');
       return;
     }
 
     setLoading(true);
+    setError('');
+    setSuccess('');
     
     try {
       await profileService.changePassword(passwordData);
-      showMessage('success', 'Password changed successfully!');
+      setSuccess('Password changed successfully!');
       setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      showMessage('error', err.response?.data?.message || 'Failed to change password');
+      setError(err.response?.data?.message || 'Failed to change password');
+      console.error('Password change error:', err);
     } finally {
       setLoading(false);
     }
@@ -87,10 +113,25 @@ const MyProfile = () => {
   const handleAddCard = async (e: React.FormEvent) => {
     e.preventDefault();
     
+    const cleanCardNumber = newCard.cardNumber.replace(/\s/g, '');
+    if (cleanCardNumber.length !== 16) {
+      setError('Invalid card number');
+      return;
+    }
+
+    if (!newCard.expiryDate.match(/^\d{2}\/\d{2}$/)) {
+      setError('Invalid expiry date (MM/YY)');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    setSuccess('');
+
     try {
       const method = await paymentService.savePaymentMethod({
         type: 'CREDIT_CARD',
-        lastFourDigits: newCard.cardNumber.slice(-4),
+        lastFourDigits: cleanCardNumber.slice(-4),
         cardHolderName: newCard.cardHolderName,
         expiryDate: newCard.expiryDate,
         isDefault: newCard.isDefault
@@ -99,21 +140,29 @@ const MyProfile = () => {
       setPaymentMethods([...paymentMethods, method]);
       setShowAddCard(false);
       setNewCard({ cardNumber: '', expiryDate: '', cardHolderName: '', isDefault: false });
-      showMessage('success', 'Card added successfully!');
+      setSuccess('Card added successfully!');
+      setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      showMessage('error', 'Failed to add card');
+      setError(err.response?.data?.message || 'Failed to add card');
+      console.error('Add card error:', err);
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleDeleteCard = async (id: number) => {
-    if (window.confirm('Are you sure you want to delete this card?')) {
-      try {
-        await paymentService.deletePaymentMethod(id);
-        setPaymentMethods(paymentMethods.filter(m => m.id !== id));
-        showMessage('success', 'Card deleted successfully!');
-      } catch (err: any) {
-        showMessage('error', 'Failed to delete card');
-      }
+    if (!window.confirm('Are you sure you want to delete this card?')) {
+      return;
+    }
+
+    try {
+      await paymentService.deletePaymentMethod(id);
+      setPaymentMethods(paymentMethods.filter(m => m.id !== id));
+      setSuccess('Card deleted successfully!');
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to delete card');
+      console.error('Delete card error:', err);
     }
   };
 
@@ -121,15 +170,12 @@ const MyProfile = () => {
     try {
       await paymentService.setDefaultPaymentMethod(id);
       await loadPaymentMethods();
-      showMessage('success', 'Default card updated!');
+      setSuccess('Default card updated!');
+      setTimeout(() => setSuccess(''), 3000);
     } catch (err: any) {
-      showMessage('error', 'Failed to update default card');
+      setError(err.response?.data?.message || 'Failed to update default card');
+      console.error('Set default card error:', err);
     }
-  };
-
-  const showMessage = (type: string, text: string) => {
-    setMessage({ type, text });
-    setTimeout(() => setMessage({ type: '', text: '' }), 3000);
   };
 
   const formatCardNumber = (value: string) => {
@@ -139,13 +185,17 @@ const MyProfile = () => {
   return (
     <div className="max-w-4xl mx-auto p-6">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">My Profile</h1>
-        {message.text && (
-          <div className={cn(
-            "mt-4 px-4 py-3 rounded-lg",
-            message.type === 'success' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-          )}>
-            {message.text}
+        <h2 className="text-2xl font-bold text-gray-900">My Profile</h2>
+        
+        {error && (
+          <div className="mt-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
+            {error}
+          </div>
+        )}
+        
+        {success && (
+          <div className="mt-4 bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded">
+            {success}
           </div>
         )}
       </div>
@@ -153,18 +203,22 @@ const MyProfile = () => {
       {/* Tabs */}
       <div className="border-b border-gray-200 mb-6">
         <nav className="flex space-x-8">
-          {(['profile', 'password', 'payments'] as const).map((tab) => (
+          {[
+            { id: 'profile', label: 'Profile Information' },
+            { id: 'password', label: 'Change Password' },
+            { id: 'payments', label: 'Payment Methods' }
+          ].map((tab) => (
             <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id as any)}
               className={cn(
-                "py-4 px-1 border-b-2 font-medium text-sm capitalize transition-colors",
-                activeTab === tab
+                "py-4 px-1 border-b-2 font-medium text-sm transition-colors",
+                activeTab === tab.id
                   ? "border-blue-600 text-blue-600"
                   : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300"
               )}
             >
-              {tab === 'profile' ? 'Profile Information' : tab === 'password' ? 'Change Password' : 'Payment Methods'}
+              {tab.label}
             </button>
           ))}
         </nav>
@@ -179,6 +233,7 @@ const MyProfile = () => {
                 First Name
               </label>
               <input
+                type="text"
                 value={profile.firstName}
                 onChange={(e) => setProfile({...profile, firstName: e.target.value})}
                 required
@@ -191,6 +246,7 @@ const MyProfile = () => {
                 Last Name
               </label>
               <input
+                type="text"
                 value={profile.lastName}
                 onChange={(e) => setProfile({...profile, lastName: e.target.value})}
                 required
@@ -205,7 +261,7 @@ const MyProfile = () => {
             </label>
             <input
               type="email"
-              value={profile.email}
+              value={user?.email || ''}
               disabled
               className="w-full px-4 py-2 border border-gray-300 rounded-lg bg-gray-100 text-gray-500 cursor-not-allowed"
             />
@@ -220,6 +276,9 @@ const MyProfile = () => {
               type="tel"
               value={profile.phone}
               onChange={(e) => setProfile({...profile, phone: e.target.value})}
+              placeholder="10-digit mobile number"
+              pattern="[0-9]{10}"
+              title="Please enter a valid 10-digit phone number"
               required
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
@@ -233,6 +292,7 @@ const MyProfile = () => {
               value={profile.address}
               onChange={(e) => setProfile({...profile, address: e.target.value})}
               rows={3}
+              placeholder="Enter your full address"
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
@@ -277,6 +337,7 @@ const MyProfile = () => {
               minLength={6}
               className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
+            <p className="text-xs text-gray-500 mt-1">Minimum 6 characters</p>
           </div>
 
           <div>
@@ -318,8 +379,15 @@ const MyProfile = () => {
           </div>
 
           {paymentMethods.length === 0 ? (
-            <div className="text-center py-8 text-gray-500">
-              <p>No payment methods saved yet.</p>
+            <div className="text-center py-12">
+              <div className="text-5xl mb-4">💳</div>
+              <p className="text-gray-600 mb-4">No payment methods saved yet.</p>
+              <button 
+                className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
+                onClick={() => setShowAddCard(true)}
+              >
+                Add Your First Card
+              </button>
             </div>
           ) : (
             <div className="space-y-3">
@@ -361,7 +429,7 @@ const MyProfile = () => {
           {/* Add Card Modal */}
           {showAddCard && (
             <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-              <div className="bg-white rounded-lg p-6 max-w-md w-full">
+              <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
                 <h3 className="text-lg font-semibold text-gray-900 mb-4">Add New Card</h3>
                 <form onSubmit={handleAddCard} className="space-y-4">
                   <div>
@@ -369,6 +437,7 @@ const MyProfile = () => {
                       Card Number
                     </label>
                     <input
+                      type="text"
                       value={newCard.cardNumber}
                       onChange={(e) => setNewCard({
                         ...newCard, 
@@ -381,26 +450,25 @@ const MyProfile = () => {
                     />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Expiry Date
-                      </label>
-                      <input
-                        value={newCard.expiryDate}
-                        onChange={(e) => {
-                          let value = e.target.value.replace(/\D/g, '');
-                          if (value.length >= 2) {
-                            value = value.slice(0,2) + '/' + value.slice(2,4);
-                          }
-                          setNewCard({...newCard, expiryDate: value});
-                        }}
-                        placeholder="MM/YY"
-                        maxLength={5}
-                        required
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Expiry Date
+                    </label>
+                    <input
+                      type="text"
+                      value={newCard.expiryDate}
+                      onChange={(e) => {
+                        let value = e.target.value.replace(/\D/g, '');
+                        if (value.length >= 2) {
+                          value = value.slice(0,2) + '/' + value.slice(2,4);
+                        }
+                        setNewCard({...newCard, expiryDate: value});
+                      }}
+                      placeholder="MM/YY"
+                      maxLength={5}
+                      required
+                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
                   </div>
 
                   <div>
@@ -408,8 +476,10 @@ const MyProfile = () => {
                       Card Holder Name
                     </label>
                     <input
+                      type="text"
                       value={newCard.cardHolderName}
                       onChange={(e) => setNewCard({...newCard, cardHolderName: e.target.value})}
+                      placeholder="As shown on card"
                       required
                       className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
@@ -436,8 +506,12 @@ const MyProfile = () => {
                     >
                       Cancel
                     </button>
-                    <button type="submit" className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition">
-                      Add Card
+                    <button 
+                      type="submit" 
+                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
+                      disabled={loading}
+                    >
+                      {loading ? 'Adding...' : 'Add Card'}
                     </button>
                   </div>
                 </form>

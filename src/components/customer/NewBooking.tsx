@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import bookingService from '../../services/booking.service';
 import paymentService from '../../services/payment.service';
-import type { Room, Guest, BookingRequest } from '../../types/booking.types';
+import type { Room, Guest } from '../../types/booking.types';
 import { cn } from '../../utils/cn';
 
 const NewBooking = () => {
@@ -10,7 +10,8 @@ const NewBooking = () => {
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-    
+  const [success, setSuccess] = useState('');
+
   const [searchParams, setSearchParams] = useState({
     checkIn: '',
     checkOut: '',
@@ -33,6 +34,7 @@ const NewBooking = () => {
   });
 
   const [specialRequests, setSpecialRequests] = useState('');
+  const [createdBookingId, setCreatedBookingId] = useState<number | null>(null);
 
   useEffect(() => {
     const today = new Date();
@@ -40,15 +42,16 @@ const NewBooking = () => {
     tomorrow.setDate(tomorrow.getDate() + 1);
     
     setSearchParams({
-      ...searchParams,
       checkIn: today.toISOString().split('T')[0],
-      checkOut: tomorrow.toISOString().split('T')[0]
+      checkOut: tomorrow.toISOString().split('T')[0],
+      guests: 2
     });
   }, []);
 
   const handleSearchRooms = async () => {
     try {
       setLoading(true);
+      setError('');
       const rooms = await bookingService.getAvailableRooms(
         searchParams.checkIn,
         searchParams.checkOut
@@ -57,6 +60,7 @@ const NewBooking = () => {
       setStep(2);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to search rooms');
+      console.error('Search rooms error:', err);
     } finally {
       setLoading(false);
     }
@@ -79,28 +83,62 @@ const NewBooking = () => {
 
     try {
       setLoading(true);
+      setError('');
       
-      const bookingData: BookingRequest = {
+      const bookingData = {
         roomId: selectedRoom.id,
         checkIn: searchParams.checkIn,
         checkOut: searchParams.checkOut,
         totalGuests: searchParams.guests,
         specialRequests,
-        guests: guests
+        guests: guests.map(g => ({
+          firstName: g.firstName,
+          lastName: g.lastName,
+          email: g.email,
+          phone: g.phone
+        }))
       };
 
       const booking = await bookingService.createBooking(bookingData);
-      await paymentService.processPayment({
-        bookingId: booking.id,
+      setCreatedBookingId(booking.id);
+      setSuccess('Booking created successfully! Proceed to payment.');
+      setStep(4);
+      setTimeout(() => setSuccess(''), 3000);
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Failed to create booking');
+      console.error('Create booking error:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleProcessPayment = async () => {
+    if (!createdBookingId || !selectedRoom) return;
+
+    try {
+      setLoading(true);
+      setError('');
+
+      const paymentData = {
+        bookingId: createdBookingId,
         amount: calculateTotal(),
         paymentMethod,
-        cardDetails
-      });
+        cardDetails: {
+          cardNumber: cardDetails.cardNumber.replace(/\s/g, ''),
+          expiryDate: cardDetails.expiryDate,
+          cvv: cardDetails.cvv,
+          cardHolderName: cardDetails.cardHolderName
+        }
+      };
 
-      alert('Booking confirmed successfully!');
-      navigate('/customer/bookings');
+      await paymentService.processPayment(paymentData);
+      setSuccess('Payment successful! Booking confirmed.');
+      setTimeout(() => {
+        navigate('/customer/bookings');
+      }, 2000);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to complete booking');
+      setError(err.response?.data?.message || 'Payment failed');
+      console.error('Payment error:', err);
     } finally {
       setLoading(false);
     }
@@ -108,7 +146,9 @@ const NewBooking = () => {
 
   const calculateTotal = () => {
     if (!selectedRoom) return 0;
-    const nights = (new Date(searchParams.checkOut).getTime() - new Date(searchParams.checkIn).getTime()) / (1000 * 3600 * 24);
+    const checkIn = new Date(searchParams.checkIn);
+    const checkOut = new Date(searchParams.checkOut);
+    const nights = Math.ceil((checkOut.getTime() - checkIn.getTime()) / (1000 * 3600 * 24));
     return selectedRoom.pricePerNight * nights;
   };
 
@@ -162,6 +202,12 @@ const NewBooking = () => {
           {error}
         </div>
       )}
+      
+      {success && (
+        <div className="mb-4 bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded">
+          {success}
+        </div>
+      )}
 
       {/* Step 1: Date Selection */}
       {step === 1 && (
@@ -179,6 +225,7 @@ const NewBooking = () => {
                   value={searchParams.checkIn}
                   min={new Date().toISOString().split('T')[0]}
                   onChange={(e) => setSearchParams({...searchParams, checkIn: e.target.value})}
+                  required
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -192,6 +239,7 @@ const NewBooking = () => {
                   value={searchParams.checkOut}
                   min={searchParams.checkIn}
                   onChange={(e) => setSearchParams({...searchParams, checkOut: e.target.value})}
+                  required
                   className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -223,7 +271,7 @@ const NewBooking = () => {
             <button 
               className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
               onClick={handleSearchRooms}
-              disabled={loading}
+              disabled={loading || !searchParams.checkIn || !searchParams.checkOut}
             >
               {loading ? 'Searching...' : 'Search Available Rooms'}
             </button>
@@ -236,62 +284,76 @@ const NewBooking = () => {
         <div className="bg-white rounded-lg shadow-md p-6">
           <h2 className="text-xl font-semibold text-gray-900 mb-6">Select Your Room</h2>
           
-          <div className="space-y-4 mb-6">
-            {availableRooms.map(room => (
-              <div 
-                key={room.id} 
-                className={cn(
-                  "border rounded-lg p-4 cursor-pointer transition-all",
-                  selectedRoom?.id === room.id 
-                    ? "border-blue-600 bg-blue-50 shadow-md" 
-                    : "border-gray-200 hover:border-blue-300 hover:shadow"
-                )}
-                onClick={() => setSelectedRoom(room)}
+          {availableRooms.length === 0 ? (
+            <div className="text-center py-12">
+              <p className="text-gray-600 mb-4">No rooms available for selected dates.</p>
+              <button 
+                className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
+                onClick={() => setStep(1)}
               >
-                <div className="flex items-start space-x-4">
-                  <div className="text-4xl bg-gray-100 p-3 rounded-lg">🏨</div>
-                  <div className="flex-1">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <h3 className="text-lg font-semibold text-gray-900">
-                          Room {room.roomNumber}
-                        </h3>
-                        <p className="text-sm text-gray-600">{room.roomType}</p>
-                      </div>
-                      {selectedRoom?.id === room.id && (
-                        <span className="px-2 py-1 bg-blue-600 text-white text-xs rounded-full">
-                          Selected
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm text-gray-600 mt-2">👥 Up to {room.capacity} guests</p>
-                    {room.amenities && (
-                      <p className="text-sm text-gray-500 mt-1">{room.amenities.join(' • ')}</p>
+                Try Different Dates
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-4 mb-6">
+                {availableRooms.map(room => (
+                  <div 
+                    key={room.id} 
+                    className={cn(
+                      "border rounded-lg p-4 cursor-pointer transition-all",
+                      selectedRoom?.id === room.id 
+                        ? "border-blue-600 bg-blue-50 shadow-md" 
+                        : "border-gray-200 hover:border-blue-300 hover:shadow"
                     )}
-                    <p className="text-lg font-bold text-gray-900 mt-2">
-                      ${room.pricePerNight} <span className="text-sm font-normal text-gray-600">/ night</span>
-                    </p>
+                    onClick={() => setSelectedRoom(room)}
+                  >
+                    <div className="flex items-start space-x-4">
+                      <div className="text-4xl bg-gray-100 p-3 rounded-lg">🏨</div>
+                      <div className="flex-1">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <h3 className="text-lg font-semibold text-gray-900">
+                              Room {room.roomNumber}
+                            </h3>
+                            <p className="text-sm text-gray-600">{room.roomType}</p>
+                          </div>
+                          {selectedRoom?.id === room.id && (
+                            <span className="px-2 py-1 bg-blue-600 text-white text-xs rounded-full">
+                              Selected
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm text-gray-600 mt-2">👥 Up to {room.capacity} guests</p>
+                        {room.amenities && (
+                          <p className="text-sm text-gray-500 mt-1">{room.amenities.slice(0, 3).join(' • ')}</p>
+                        )}
+                        <p className="text-lg font-bold text-gray-900 mt-2">
+                          ${room.pricePerNight} <span className="text-sm font-normal text-gray-600">/ night</span>
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
 
-          <div className="flex justify-end space-x-4">
-            <button 
-              className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
-              onClick={() => setStep(1)}
-            >
-              Back
-            </button>
-            <button 
-              className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
-              onClick={() => setStep(3)}
-              disabled={!selectedRoom}
-            >
-              Continue to Guest Details
-            </button>
-          </div>
+              <div className="flex justify-end space-x-4">
+                <button 
+                  className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
+                  onClick={() => setStep(1)}
+                >
+                  Back
+                </button>
+                <button 
+                  className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
+                  onClick={() => setStep(3)}
+                  disabled={!selectedRoom}
+                >
+                  Continue to Guest Details
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -308,7 +370,7 @@ const NewBooking = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      First Name
+                      First Name *
                     </label>
                     <input
                       value={guest.firstName}
@@ -320,7 +382,7 @@ const NewBooking = () => {
                   
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Last Name
+                      Last Name *
                     </label>
                     <input
                       value={guest.lastName}
@@ -332,7 +394,7 @@ const NewBooking = () => {
 
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Email
+                      Email *
                     </label>
                     <input
                       type="email"
@@ -345,7 +407,7 @@ const NewBooking = () => {
                   
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Phone
+                      Phone *
                     </label>
                     <input
                       type="tel"
@@ -391,10 +453,10 @@ const NewBooking = () => {
             </button>
             <button 
               className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
-              onClick={() => setStep(4)}
-              disabled={guests.some(g => !g.firstName || !g.lastName || !g.email || !g.phone)}
+              onClick={handleSubmitBooking}
+              disabled={guests.some(g => !g.firstName || !g.lastName || !g.email || !g.phone) || loading}
             >
-              Continue to Payment
+              {loading ? 'Creating Booking...' : 'Continue to Payment'}
             </button>
           </div>
         </div>
@@ -429,7 +491,7 @@ const NewBooking = () => {
               <div className="flex justify-between text-gray-600">
                 <span>Nights:</span>
                 <span className="font-medium text-gray-900">
-                  {(new Date(searchParams.checkOut).getTime() - new Date(searchParams.checkIn).getTime()) / (1000 * 3600 * 24)}
+                  {Math.ceil((new Date(searchParams.checkOut).getTime() - new Date(searchParams.checkIn).getTime()) / (1000 * 3600 * 24))}
                 </span>
               </div>
               <div className="flex justify-between text-gray-600">
@@ -439,7 +501,7 @@ const NewBooking = () => {
               <div className="border-t pt-3 mt-3">
                 <div className="flex justify-between text-lg font-bold">
                   <span>Total Amount:</span>
-                  <span className="text-blue-600">${calculateTotal()}</span>
+                  <span className="text-blue-600">${calculateTotal().toFixed(2)}</span>
                 </div>
               </div>
             </div>
@@ -540,17 +602,18 @@ const NewBooking = () => {
 
           <div className="flex justify-end space-x-4">
             <button 
-              className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
+              className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition disabled:opacity-50"
               onClick={() => setStep(3)}
+              disabled={loading}
             >
               Back
             </button>
             <button 
               className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition disabled:opacity-50"
-              onClick={handleSubmitBooking}
-              disabled={loading}
+              onClick={handleProcessPayment}
+              disabled={loading || !cardDetails.cardNumber || !cardDetails.expiryDate || !cardDetails.cvv || !cardDetails.cardHolderName}
             >
-              {loading ? 'Processing...' : 'Confirm & Pay'}
+              {loading ? 'Processing...' : `Pay $${calculateTotal().toFixed(2)}`}
             </button>
           </div>
         </div>

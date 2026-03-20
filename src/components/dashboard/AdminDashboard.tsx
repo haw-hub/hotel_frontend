@@ -30,6 +30,11 @@ const AdminDashboard: React.FC = () => {
     }
   };
 
+  const handleNavigation = (tab: string) => {
+    // Navigate to admin page with the tab parameter
+    navigate(`/admin?tab=${tab}`);
+  };
+
   const getActivityIcon = (type: string): string => {
     const icons: Record<string, string> = {
       'BOOKING_CREATED': '📅',
@@ -99,21 +104,21 @@ const AdminDashboard: React.FC = () => {
             value={stats.totalUsers} 
             icon="👥" 
             color="#4CAF50"
-            onClick={() => navigate('/admin/users')}
+            onClick={() => handleNavigation('users')}
           />
           <StatCard 
             title="Total Rooms" 
             value={stats.totalRooms} 
             icon="🏨" 
             color="#2196F3"
-            onClick={() => navigate('/admin/rooms')}
+            onClick={() => handleNavigation('rooms')}
           />
           <StatCard 
             title="Total Bookings" 
             value={stats.totalBookings} 
             icon="📅" 
             color="#FF9800"
-            onClick={() => navigate('/admin/bookings')}
+            onClick={() => handleNavigation('bookings')}
           />
           <StatCard 
             title="Today's Check-ins" 
@@ -257,28 +262,28 @@ const AdminDashboard: React.FC = () => {
           <h2 className="text-lg font-semibold text-gray-800 mb-4">Quick Actions</h2>
           <div className="flex flex-wrap gap-3">
             <button 
-              onClick={() => navigate('/admin/rooms/new')} 
+              onClick={() => handleNavigation('rooms')} 
               className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition flex items-center space-x-2"
             >
               <span>➕</span>
               <span>Add Room</span>
             </button>
             <button 
-              onClick={() => navigate('/admin/users/create')} 
+              onClick={() => handleNavigation('users')} 
               className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition flex items-center space-x-2"
             >
               <span>👤</span>
               <span>Add Staff</span>
             </button>
             <button 
-              onClick={() => navigate('/admin/reports')} 
+              onClick={() => handleNavigation('reports')} 
               className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition flex items-center space-x-2"
             >
               <span>📊</span>
               <span>View Reports</span>
             </button>
             <button 
-              onClick={() => navigate('/admin/settings')} 
+              onClick={() => handleNavigation('settings')} 
               className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700 transition flex items-center space-x-2"
             >
               <span>⚙️</span>
